@@ -23,9 +23,11 @@ LOGO = 'UVA-logo.jpg'
 
 # Text at the very bottom of the strip. Use \n to break it into lines.
 BOTTOM_TEXT = "Scholars' Lab Makerspace 2026"
-TEXT_COLOR = (35, 45, 75)
-BOTTOM_FONT_SIZE = 100
+# Font for the bottom text: a .ttf/.otf file in this folder (just its file
+# name) or a full path to an installed font (`fc-list` lists them on the Pi).
 BOTTOM_FONT = "/usr/share/fonts/truetype/freefont/Bangers-Regular.ttf"
+BOTTOM_FONT_SIZE = 100          # starting size; shrinks if a line is too wide
+TEXT_COLOR = (35, 45, 75)       # (red, green, blue), 0-255
 
 ######################################################################
 #
@@ -64,13 +66,25 @@ FALLBACK_FONTS = [
 ]
 
 
+# Font file actually used for the last strip (shown by preview_strip.py)
+FONT_USED = None
+
+
 def load_font(size):
   """Load the bottom-text font, falling back if it isn't installed."""
+  global FONT_USED
   for path in [BOTTOM_FONT] + FALLBACK_FONTS:
+    font_path = Path(path)
+    if not font_path.is_absolute():
+      font_path = HERE / font_path
     try:
-      return ImageFont.truetype(path, size)
+      font = ImageFont.truetype(str(font_path), size)
     except OSError:
       continue
+    if path != BOTTOM_FONT and FONT_USED != str(font_path):
+      logging.warning("Font %s not found; using %s", BOTTOM_FONT, font_path)
+    FONT_USED = str(font_path)
+    return font
   logging.warning("No TrueType font found; using Pillow's default font")
   return ImageFont.load_default()
 

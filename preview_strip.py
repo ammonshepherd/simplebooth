@@ -81,6 +81,7 @@ def main():
     d.line([(x, y), (x, y + 30)], fill=(220, 0, 0), width=4)
   sheet.save(OUT / "print_sheet.png")
 
+  print(f"Font: {strip.FONT_USED}")
   print(f"Wrote {OUT / 'strip.png'}")
   print(f"Wrote {OUT / 'print_sheet.png'}  (red dashes = cut line, not printed)")
 
