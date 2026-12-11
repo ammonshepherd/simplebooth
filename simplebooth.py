@@ -10,7 +10,7 @@ from pathlib import Path
 import tkinter as tk
 from PIL import Image, ImageDraw, ImageFont, ImageTk
 
-from gpiozero import LED, Button
+from gpiozero import LED, Button, DigitalOutputDevice
 from picamera import PiCamera
 
 import qrcode
@@ -47,6 +47,12 @@ BOOTH_IMAGE_PATH = Path(f'/home/pi/Pictures/simplebooth_pictures/')
 # blue wire (led) to physical/board pin 11
 BUTTON_PIN = 4
 LED_PIN = 17
+# The photo light's power button is "pressed" by an NPN transistor whose
+# base is wired (through a 1k resistor) to this pin: physical pin 13, with
+# ground on physical pin 14. Each tap toggles the light on or off, so the
+# light must be OFF when the booth starts. See README for the wiring.
+LIGHT_PIN = 27
+LIGHT_TAP_SECONDS = 0.15
 
 # Set the number of pictures to take
 # currently, this program only prints one type of photo strip, three
@@ -115,6 +121,15 @@ logo_label.image = pic
 blue_button = Button(BUTTON_PIN)
 blue_led = LED(LED_PIN)
 
+# Photo light: "presses" the light's power button
+light_button = DigitalOutputDevice(LIGHT_PIN)
+
+def tap_light():
+  """Simulate a short press of the light's power button (toggles it)."""
+  light_button.on()
+  time.sleep(LIGHT_TAP_SECONDS)
+  light_button.off()
+
 # Camera settings
 # resolution based on the attached monitor
 camera = PiCamera(resolution=(1920, 1080), framerate=15, sensor_mode=5)
@@ -177,7 +192,11 @@ def button_pressed():
   # the paths to the pictures in the list
   logging.info("Starting picture taking process")
   camera.start_preview()
-  images = take_pics(NUM_PICS)
+  tap_light()                 # light on
+  try:
+    images = take_pics(NUM_PICS)
+  finally:
+    tap_light()               # light off, even if taking pictures failed
   camera.stop_preview()
   logging.info("Ending picture taking process")
 
