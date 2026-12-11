@@ -2,6 +2,7 @@ import re
 import sys
 import time
 import threading
+import queue
 import faulthandler
 import mimetypes
 import subprocess
@@ -153,11 +154,17 @@ blue_led = LED(LED_PIN)
 # Photo light: "presses" the light's power button
 light_button = DigitalOutputDevice(LIGHT_PIN)
 
+# What the light should be, counting our own taps (it can't be read back).
+# Assumes the light was off when the booth started.
+light_is_on = False
+
 def tap_light():
   """Simulate a short press of the light's power button (toggles it)."""
+  global light_is_on
   light_button.on()
   time.sleep(LIGHT_TAP_SECONDS)
   light_button.off()
+  light_is_on = not light_is_on
 
 # Camera settings
 # resolution based on the attached monitor
@@ -175,46 +182,121 @@ camera.hflip = True
 #
 #######################################################################
 
+# ---- Screen updates --------------------------------------------------
+# Tk must only be used from the main thread. The photo session runs in a
+# background thread, so it changes the screen through on_screen(), which
+# hands the change to the main thread and waits until it's done.
+screen_jobs = queue.Queue()
+
+
+def on_screen(func, *args):
+  """Run func(*args) on the main (Tk) thread and return its result.
+  Safe to call from any thread."""
+  if threading.current_thread() is threading.main_thread():
+    return func(*args)
+  done = threading.Event()
+  result = {}
+  def job():
+    try:
+      result['value'] = func(*args)
+    except BaseException as error:
+      result['error'] = error
+    finally:
+      done.set()
+  screen_jobs.put(job)
+  done.wait()
+  if 'error' in result:
+    raise result['error']
+  return result.get('value')
+
+
+def run_screen_jobs():
+  """Main thread: carry out queued screen changes, then check again soon."""
+  while True:
+    try:
+      job = screen_jobs.get_nowait()
+    except queue.Empty:
+      break
+    job()
+  win.after(20, run_screen_jobs)
+
+
+def show_message(text, logo=True):
+  """(Main thread) Show the logo, if wanted, above a line of text."""
+  if logo:
+    logo_label.grid(row=0, column=1, sticky="ew")
+  else:
+    logo_label.grid_remove()
+  instructions_text.set(text)
+  instructions_label.grid(row=1, column=1, sticky="ew")
+
+
+def clear_screen(background="black"):
+  """(Main thread) Hide the logo and text and set the background color."""
+  logo_label.grid_remove()
+  instructions_text.set("")
+  instructions_label.grid_remove()
+  win.configure(bg=background)
+
+
+def show_qr(image_path, text):
+  """(Main thread) Show the QR code image above the text. Returns its label."""
+  show_message(text, logo=False)
+  qr_image = tk.PhotoImage(file=image_path)
+  qr_label = tk.Label(win, image=qr_image, bg="black")
+  qr_label.image = qr_image       # keep a reference so Tk doesn't lose it
+  qr_label.grid(row=0, column=1, sticky="ew")
+  return qr_label
+
+
+# ---- Booth -------------------------------------------------------------
+session_running = threading.Lock()
+
+
 def main_screen():
   """Show the main screen to get users to push the button."""
   logging.info('main_screen function begin')
 
-  global logo_label
-  global instructions_text
-  global instructions_label
-
   # Blink the button LED
   blue_led.blink()
 
-  # Show the logo and text
-  logo_label.grid(row=0, column=1, sticky="ew")
-  instructions_text.set("Press the button to take pictures!")
-  instructions_label.grid(row=1, column=1, sticky="ew")
-
-  # Wait for the button to be pressed, then fire off the function
-  blue_button.when_pressed = button_pressed
+  # Black background (in case a session stopped partway), logo and text
+  on_screen(clear_screen, "black")
+  on_screen(show_message, "Press the button to take pictures!")
 
 
 def button_pressed():
-  """After button press, take the pictures, print pictures, and if
-  available, upload pictures to Google Doc and show a QR Code. Then
-  show the main screen."""
-  logging.info("button_pressed function begin")
+  """The button was pressed: start a photo session in the background,
+  unless one is already running."""
+  if not session_running.acquire(blocking=False):
+    logging.info("Button pressed during a session; ignored.")
+    return
+  threading.Thread(target=run_session, name="session", daemon=True).start()
 
-  global logo_label
-  global instructions_text
-  global instructions_label
+
+def run_session():
+  """(Background thread) Take the pictures, print them, and if
+  available, upload them to Google Drive and show a QR code. Then
+  show the main screen."""
+  try:
+    photo_session()
+  finally:
+    main_screen()
+    session_running.release()
+
+
+def photo_session():
+  logging.info("button_pressed function begin")
 
   # Turn off the blinking
   blue_led.off()
 
-  # Set new instructions_text, and pause for 6 seconds
-  instructions_text.set(f"Get ready to take {NUM_PICS} pictures!")
+  # Tell people to get ready, and give them 3 seconds
+  on_screen(show_message, f"Get ready to take {NUM_PICS} pictures!")
   time.sleep(3)
 
   # Remove the logo and the instructions_text
-  logo_label.grid_remove()
-  instructions_label.grid_remove()
+  on_screen(clear_screen)
 
   # Start the camera, call the function to take pictures, and store
   # the paths to the pictures in the list
@@ -256,9 +338,8 @@ def button_pressed():
     logging.info("No QR code (offline or upload failed).")
 
   # Keep "Please wait" up until the strip has printed (if it's still printing
-  # after the QR code), then back to the main screen
+  # after the QR code). run_session() then goes back to the main screen.
   wait_for_print(print_job)
-  main_screen()
 
 
 def take_pics(num_pics):
@@ -266,14 +347,8 @@ def take_pics(num_pics):
   photos are stored."""
   logging.info("take_pics function begin.")
 
-  global logo_label
-  global instructions_text
-  global instructions_label
-
-  # remove logo and instructions
-  logo_label.grid_remove()
-  instructions_text.set("")
-  instructions_label.grid_remove()
+  # remove logo and instructions, and set the background to be white
+  on_screen(clear_screen, "white")
 
   # Make a folder to store the photos of this session
   # Format the folder name as "YYYY-MM-DD-HH-MM-SS"
@@ -282,9 +357,6 @@ def take_pics(num_pics):
   folder_path = Path(f'{str(BOOTH_IMAGE_PATH)}/{str(timestamp)}')
 
   image_list = []
-
-  # set the background to be white
-  win.configure(bg="white")
 
   # Loop to take num_pics number of pictures
   for i in range(1, num_pics+1):
@@ -311,7 +383,7 @@ def take_pics(num_pics):
     image_list.append(f'{folder_path}/{timestamp}_{i}.jpg')
 
   # return the background to black
-  win.configure(bg="black")
+  on_screen(clear_screen, "black")
   return image_list
 
 
@@ -380,22 +452,13 @@ def make_qr(fileUrl):
   """ Create a QR code of the URL to download the image """
   logging.info("make_qr function begin")
 
-  global logo_label
-  global instructions_text
-  global instructions_label
-
   camera.stop_preview()
   qr = qrcode.make(fileUrl)
   qr.save(f'{SIMPLEPATH}/qrimage.png')
-  logo_label.grid_remove()
-  instructions_text.set("While your photo is printing, scan this code to download your image!")
-  instructions_label.grid(row=1, column=1, sticky="ew")
-  qrImage = tk.PhotoImage(file=f'{SIMPLEPATH}/qrimage.png')
-  qrLabel = tk.Label(win, image=qrImage)
-  qrLabel.config(bg="black")
-  qrLabel.grid(row=0, column=1, sticky="ew")
+  qr_label = on_screen(show_qr, f'{SIMPLEPATH}/qrimage.png',
+                       "While your photo is printing, scan this code to download your image!")
   time.sleep(20)
-  qrLabel.grid_remove()
+  on_screen(qr_label.destroy)
 
 
 # - TODO: look into using pycups library
@@ -436,16 +499,10 @@ def wait_for_print(job_id):
   if there's no print job or it has already finished. """
   logging.info("wait_for_print function begin. job = %s", job_id)
 
-  global logo_label
-  global instructions_text
-  global instructions_label
-
   if not job_id or not print_job_active(job_id):
     return
 
-  logo_label.grid(row=0, column=1, sticky="ew")
-  instructions_text.set("Please wait while the picture is printing.")
-  instructions_label.grid(row=1, column=1, sticky="ew")
+  on_screen(show_message, "Please wait while the picture is printing.")
 
   start = time.time()
   while print_job_active(job_id):
@@ -479,12 +536,20 @@ def printer_check(printer_name):
 # Check for the folder to store images.
 check_image_folder()
 
-# Call the main screen function to get things going!
+# Call the main screen function to get things going, and listen for the
+# button. The main thread runs Tk and carries out the session's screen changes.
 main_screen()
+blue_button.when_pressed = button_pressed
+run_screen_jobs()
 
 
 # Escape key closes app
 def close_window(e):
+  # Closed in the middle of the photos: turn the light back off, so it isn't
+  # left on (which would make the next run's taps backwards)
+  if light_is_on:
+    logging.info("Closing during a session; turning the light off.")
+    tap_light()
   win.destroy()
   exit()
 win.bind('<Escape>', lambda e: close_window(e))
