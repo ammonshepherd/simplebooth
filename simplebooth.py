@@ -83,10 +83,10 @@ PRINTER_NAME = "MITSUBISHI_CK60D70D707D"
 CRED_FILE = SIMPLEPATH / 'config' / 'service_account.json'
 
 # simplebooth_photos
-#FOLDER_ID = '1FEH74jojf7WPOYk0ILqexKMs-ezGwGnE'
+FOLDER_ID = '1FEH74jojf7WPOYk0ILqexKMs-ezGwGnE'
 
 # LOTL2023
-FOLDER_ID = '1jAr4lmGHtwSUDuI6jT8k9XXIIYFnb1dw'
+#FOLDER_ID = '1jAr4lmGHtwSUDuI6jT8k9XXIIYFnb1dw'
 ##################### END CONFIG SETTINGS ############################
 
 
