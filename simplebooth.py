@@ -173,7 +173,6 @@ def button_pressed():
   show the main screen."""
   logging.info("button_pressed function begin")
 
-  global connected
   global logo_label
   global instructions_text
   global instructions_label
@@ -210,15 +209,22 @@ def button_pressed():
     print_booth_image(final_image)
 
 
-  # If connected to internet, upload image to Google Drive and create QR code
-  if (connected):
+  # If connected to internet, upload image to Google Drive and create QR code.
+  # Checked for every session, so a network that drops or comes back during
+  # an event is noticed. If there's no network or the upload fails, the booth
+  # carries on: the strip still prints and is kept on the Pi.
+  fileUrl = None
+  if has_internet():
     logging.info("Connected to Internet, send file to GDrive")
     fileUrl = upload_to_gdrive(booth_image)
-    if(fileUrl):
-      logging.info("File uploaded to GDrive, so here's the QR code.")
-      make_qr(fileUrl)
   else:
-    logging.info("No network connection, so just display message.")
+    logging.info("No network connection, so skip the upload.")
+
+  if fileUrl:
+    logging.info("File uploaded to GDrive, so here's the QR code.")
+    make_qr(fileUrl)
+  else:
+    logging.info("No QR code (offline or upload failed), so just display message.")
     # Show logo and instructions while images are created and printed
     logo_label.grid(row=0, column=1, sticky="ew")
     instructions_text.set("Please wait while the picture is printing.")
@@ -346,16 +352,16 @@ def get_text_lh(xy, text_obj, text, the_font):
   return length, height
 
 
-def has_internet(host='https://google.com'):
+def has_internet(host='https://google.com', timeout=5):
   """ Check if the Pi has connection to the internet """
   logging.info("has_internet function begin")
 
   try:
-    urllib.request.urlopen(host)
+    urllib.request.urlopen(host, timeout=timeout)
     logging.info("Internet connection established.")
     return True
-  except:
-    logging.warning("No internet connection")
+  except Exception as error:
+    logging.warning("No internet connection: %s", error)
     return False
 
 
@@ -368,13 +374,15 @@ def upload_to_gdrive(file_path):
   global FOLDER_ID
 
   SCOPES = ['https://www.googleapis.com/auth/drive.file']
-  creds = service_account.Credentials.from_service_account_file(CRED_FILE)
-  scoped = creds.with_scopes(SCOPES)
-
-  file_name = Path(file_path).parts[5] + "-" + Path(file_path).name
-  mime_type = mimetypes.guess_type(file_path)
-
+  # Any failure (no key file, network drop, timeout, Drive error) is logged
+  # and returns None so the booth keeps running.
   try:
+    creds = service_account.Credentials.from_service_account_file(str(CRED_FILE))
+    scoped = creds.with_scopes(SCOPES)
+
+    file_name = Path(file_path).parts[5] + "-" + Path(file_path).name
+    mime_type = mimetypes.guess_type(file_path)
+
     logging.info("Uploading file %s to GDrive.", file_name)
     service = build("drive", "v3", credentials=scoped)
 
@@ -384,10 +392,11 @@ def upload_to_gdrive(file_path):
     return file.get('webViewLink')
 
   except HttpError as error:
-    logging.warning("Can't connect to GDrive or upload the file. Error: %s", error)
-    print(f'Thus an error: {error}')
-    print(f'Check if this app can connect to the Google Account. Does the service account key file still exist?')
-    quit()
+    logging.warning("Drive refused the upload. Check that the service account "
+                    "can write to folder %s. Error: %s", FOLDER_ID, error)
+    return None
+  except Exception:
+    logging.exception("Can't upload to GDrive (network down, or is %s missing?)", CRED_FILE)
     return None
 
 
@@ -446,13 +455,6 @@ def printer_check(printer_name):
 #######################################################################
 # Check for the folder to store images.
 check_image_folder()
-
-# Check if connected to the internet
-connected = False
-if (has_internet):
-  connected = True
-else:
-  connected = False
 
 # Call the main screen function to get things going!
 main_screen()
