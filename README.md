@@ -4,7 +4,19 @@ Intended to be a really simple Python based Photobooth solution.
 Mainly because I couldn't get the other options to work nicely with my printer.
 
 
+# Folders
+| Folder | What's in it | In git? |
+|---|---|---|
+| (main folder) | the booth (`simplebooth.py`), strip layout (`strip.py`), preview, default logo and icon | yes |
+| `events/` | `template.py`, plus each event's script and logo | template only |
+| `fonts/` | fonts for the bottom text, with their licenses | yes |
+| `config/` | credentials: Google service account key and old OAuth files (see `config/README.md`) | **no** |
+| `tools/` | `launcher.sh`, the desktop shortcut, `auth_test.py` (Drive upload check) | yes |
+
 # Running the booth
+- Double-click **Photobooth** on the Pi's desktop, or run `tools/launcher.sh`
+  (add an event name to run `events/<name>.py`). To install the shortcut:
+  `cp tools/photobooth.desktop ~/Desktop/`
 - `python simplebooth.py` runs the booth with the default Scholars' Lab logo and text.
 - `python events/<event>.py` runs it with an event's logo and text (see below).
 - Add `--preview` to an event script (or run `python preview_strip.py`) to render

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Encoding=UTF-8
+Name=Photobooth
+Comment=Double click to start the photobooth
+Icon=/home/pi/simplebooth/simplebooth-icon.png
+# For an event, add its name after launcher.sh, e.g. ".../launcher.sh myevent"
+Exec=/home/pi/simplebooth/tools/launcher.sh
+StartupNotify=true
+Terminal=false

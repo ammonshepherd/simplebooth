@@ -76,10 +76,11 @@ TOP_TEXT_HEIGHT_MAX = 680
 PRINTER_NAME = "MITSUBISHI_CK60D70D707D"
 
 # Google Drive settings
-# CRED_FILE is the service account key (keep very secret, no versioning).
+# CRED_FILE is the service account key (keep very secret, no versioning;
+# config/ is git-ignored).
 # FOLDER_ID is the ID for the folder in the tinkertank.uva Google Drive where
 # files are stored.
-CRED_FILE = 'service_account.json'
+CRED_FILE = SIMPLEPATH / 'config' / 'service_account.json'
 
 # simplebooth_photos
 #FOLDER_ID = '1FEH74jojf7WPOYk0ILqexKMs-ezGwGnE'

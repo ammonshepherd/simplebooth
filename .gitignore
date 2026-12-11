@@ -5,6 +5,8 @@ __pycache__/
 .mypy_cache/
 
 # Credentials and Google auth settings: never commit these
+config/*
+!config/README.md
 *.json
 *.yaml
 service_account.json
