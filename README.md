@@ -12,6 +12,7 @@ Mainly because I couldn't get the other options to work nicely with my printer.
 | `fonts/` | fonts for the bottom text, with their licenses | yes |
 | `config/` | credentials: Google service account key and old OAuth files (see `config/README.md`) | **no** |
 | `tools/` | `launcher.sh`, the desktop shortcut, `auth_test.py` (Drive upload check) | yes |
+| `logs/` | `photobooth.log` and older rotated logs (1 MB each, last 5 kept) | no |
 
 # Running the booth
 - Double-click **Photobooth** on the Pi's desktop, or run `tools/launcher.sh`

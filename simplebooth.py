@@ -1,7 +1,5 @@
 import re
 import time
-import random
-import textwrap
 import mimetypes
 import subprocess
 import urllib.request
@@ -9,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 import tkinter as tk
-from PIL import Image, ImageDraw, ImageFont, ImageTk
+from PIL import Image, ImageTk
 
 from gpiozero import LED, Button, DigitalOutputDevice
 from picamera import PiCamera
@@ -18,17 +16,25 @@ import qrcode
 
 # Photo strip layout, logo and bottom text live in strip.py
 from strip import make_booth_image, printable_image
-from strip import STRIP_BORDER, STRIP_WIDTH, STRIP_LENGTH, TEXT_LENGTH_MAX
 
 from google.oauth2 import service_account
-from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaFileUpload
 
 import logging
-logger = logging.getLogger(__name__)
-logging.basicConfig(filename='photobooth.log', level=logging.INFO, format='%(asctime)s %(levelname)s: %(message)s', datefmt="%Y-%m-%d %H:%M",)
+from logging.handlers import RotatingFileHandler
+
+# Log to logs/photobooth.log. When it reaches 1 MB it's renamed
+# photobooth.log.1 (and so on, keeping 5), so the logs never fill the card.
+LOG_DIR = Path(__file__).resolve().parent / 'logs'
+LOG_DIR.mkdir(exist_ok=True)
+logging.basicConfig(
+  level=logging.INFO,
+  format='%(asctime)s %(levelname)s: %(message)s',
+  datefmt="%Y-%m-%d %H:%M:%S",
+  handlers=[RotatingFileHandler(LOG_DIR / 'photobooth.log', maxBytes=1_000_000, backupCount=5)],
+)
 
 
 ######################################################################
@@ -63,16 +69,6 @@ LIGHT_TAP_SECONDS = 0.15
 NUM_PICS = 3
 
 # The logo and text at the bottom of the photobooth strip are set in strip.py
-'''TOP_TEXT = [
-       "Make it a GREAT day!",
-       "Sieze the day!",
-       "WE GOT THIS!",
-       "BFF!",
-        "We so cool!"]
-        '''
-# Top text settings
-TOP_TEXT_HEIGHT_MIN = 630
-TOP_TEXT_HEIGHT_MAX = 680
 
 PRINTER_NAME = "MITSUBISHI_CK60D70D707D"
 # While a strip prints, "Please wait" stays on screen. The print job leaves
@@ -306,57 +302,6 @@ def check_image_folder():
     Path(f'{str(BOOTH_IMAGE_PATH)}').mkdir()
     logging.warning("Folder path did not exist so it was created: %s", BOOTH_IMAGE_PATH)
     return True
-
-
-def create_text(text_obj, text, height_min, height_max):
-  """ Create the text under the images """
-  logging.info("create_text function begin")
-  font_size = 180
-  wrapped_height = 100
-  wrapped_text = ""
-
-  font1 = ImageFont.truetype("/usr/share/fonts/truetype/freefont/FreeSans.ttf", font_size)
-  wrap_size = get_wrap(text_obj, text, font1)
-
-  while (wrapped_height < height_min) or (wrapped_height > height_max):
-    font1 = ImageFont.truetype("/usr/share/fonts/truetype/freefont/FreeSans.ttf", font_size)
-    wrap_size = get_wrap(text_obj, text, font1)
-    wrapped_text = textwrap.fill(text, wrap_size)
-    wrapped_length, wrapped_height = get_text_lh((STRIP_BORDER, 2680), text_obj, wrapped_text, font1)
-    if wrapped_length > TEXT_LENGTH_MAX:
-      break
-    if wrapped_height > height_max:
-      font_size -= 10
-    elif wrapped_height < height_min:
-      font_size += 10
-
-  return wrapped_text, font1
-
-
-def get_wrap(text_obj, text, the_font):
-  """ Get the number of characters to wrap the text at 1100 pixels """
-  logging.info("get_wrap function begin")
-  logging.info(text)
-  new_text = ""
-  char_count = 0
-  line_length = 0
-  for x in text:
-    char_count += 1
-    new_text = f'{new_text}{x}'
-    line_length = int(text_obj.textlength(new_text, font=the_font))
-    if line_length >= 1100:
-      break
-  return char_count
-
-
-def get_text_lh(xy, text_obj, text, the_font):
-  """ Given a wrapped text object, return the height """
-  logging.info("get_text_lh function begin")
-  logging.info(text)
-  left, top, right, bottom = text_obj.multiline_textbbox(xy, text, font=the_font)
-  length = right - left
-  height = bottom - top
-  return length, height
 
 
 def has_internet(host='https://google.com', timeout=5):

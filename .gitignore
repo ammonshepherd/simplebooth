@@ -16,6 +16,7 @@ simplebooth-credentials.json
 settings.yaml
 
 # Files the booth makes while it runs
+logs/
 photobooth.log
 *.log
 qrimage.png
