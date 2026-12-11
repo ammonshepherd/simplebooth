@@ -14,17 +14,19 @@ HERE = Path(__file__).resolve().parent
 ######################################################################
 #
 #     EVENT SETTINGS
-#     Defaults for the Scholars' Lab booth. For an event, make a script like
-#     brown.py that changes these before starting the booth.
+#     Defaults for the Scholars' Lab booth. For an event, copy
+#     events/template.py and change these there (see README).
 #######################################################################
 # Logo printed under the photos. Any size or shape: it is scaled to fit the
 # logo area and centered. PNGs with a transparent background work best.
-LOGO = 'UVA-logo.jpg'
+# A file name is looked for in this folder, then in events/.
+LOGO = 'UVA-logo.png'
 
 # Text at the very bottom of the strip. Use \n to break it into lines.
 BOTTOM_TEXT = "Scholars' Lab Makerspace 2026"
-# Font for the bottom text: a .ttf/.otf file in this folder (just its file
-# name) or a full path to an installed font (`fc-list` lists them on the Pi).
+# Font for the bottom text: the file name of a .ttf/.otf in fonts/ (e.g.
+# 'Italianno-Regular.ttf') or a full path to an installed font (`fc-list`
+# lists them on the Pi).
 BOTTOM_FONT = "/usr/share/fonts/truetype/freefont/Bangers-Regular.ttf"
 BOTTOM_FONT_SIZE = 100          # starting size; shrinks if a line is too wide
 TEXT_COLOR = (35, 45, 75)       # (red, green, blue), 0-255
@@ -70,13 +72,25 @@ FALLBACK_FONTS = [
 FONT_USED = None
 
 
+def find_file(name, folders):
+  """Return the path for name: as given if it's absolute, otherwise the
+  first folder (relative to this one) that has it. If none has it, the path
+  in the first folder, so the error names a sensible place."""
+  path = Path(name)
+  if path.is_absolute():
+    return path
+  candidates = [HERE / folder / path for folder in folders]
+  for candidate in candidates:
+    if candidate.exists():
+      return candidate
+  return candidates[0]
+
+
 def load_font(size):
   """Load the bottom-text font, falling back if it isn't installed."""
   global FONT_USED
   for path in [BOTTOM_FONT] + FALLBACK_FONTS:
-    font_path = Path(path)
-    if not font_path.is_absolute():
-      font_path = HERE / font_path
+    font_path = find_file(path, ["fonts", "."])
     try:
       font = ImageFont.truetype(str(font_path), size)
     except OSError:
@@ -137,9 +151,7 @@ def build_strip(images, logo=None, bottom_text=None):
   draw.multiline_text((text_x, text_y), bottom_text, font=font, fill=TEXT_COLOR, spacing=10, align="center")
 
   # Logo fills the space between LOGO_TOP and the top of the text
-  logo_path = Path(logo)
-  if not logo_path.is_absolute():
-    logo_path = HERE / logo_path
+  logo_path = find_file(logo, [".", "events"])
   paste_logo(booth_image, logo_path, LOGO_TOP, text_y + top - LOGO_GAP)
   return booth_image
 

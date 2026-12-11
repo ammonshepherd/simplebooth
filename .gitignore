@@ -1,6 +1,28 @@
-.venv
+# Python environments and caches
+.venv/
+pb_env/
+__pycache__/
+.mypy_cache/
+
+# Credentials and Google auth settings: never commit these
 *.json
 *.yaml
+service_account.json
+client_secrets.json
+mycreds.json
+simplebooth-credentials.json
+settings.yaml
+
+# Files the booth makes while it runs
+photobooth.log
+*.log
 qrimage.png
-__pycache__/
 preview/
+
+# Event scripts and logos: only the template belongs in the repo
+events/*
+!events/template.py
+
+# Backups
+*.tgz
+copy/

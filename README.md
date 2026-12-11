@@ -6,13 +6,24 @@ Mainly because I couldn't get the other options to work nicely with my printer.
 
 # Running the booth
 - `python simplebooth.py` runs the booth with the default Scholars' Lab logo and text.
-- `python brown.py` runs it for the Brown College Fall Semi-Formal.
+- `python events/<event>.py` runs it with an event's logo and text (see below).
 - Add `--preview` to an event script (or run `python preview_strip.py`) to render
   the strip and print sheet into `preview/` without the camera or printer.
 
 The strip layout, default logo/text and printer alignment
-(`PRINT_OFFSET_X/Y`, `BOTTOM_TEXT_MARGIN`) are in `strip.py`. For a new event,
-copy `brown.py`, rename it, and change the logo and text.
+(`PRINT_OFFSET_X/Y`, `BOTTOM_TEXT_MARGIN`) are in `strip.py`.
+
+## Setting up an event
+1. Copy the template: `cp events/template.py events/myevent.py`
+2. Put the event's logo in `events/` and, if it needs one, a font in `fonts/`.
+3. In `events/myevent.py`, set the logo and font file names, the bottom text
+   and the text color.
+4. Check it with `python events/myevent.py --preview`, then run
+   `python events/myevent.py` at the event.
+
+Everything in `events/` except the template is ignored by git, so event
+scripts and logos stay on the Pi and out of the repo. Fonts in `fonts/` are
+shared by all events; include each font's license file next to it.
 
 # Photo light
 The booth turns a USB LED light on when the photos start and off after the last
