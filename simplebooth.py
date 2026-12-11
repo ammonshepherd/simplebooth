@@ -1,3 +1,4 @@
+import re
 import time
 import random
 import textwrap
@@ -74,6 +75,11 @@ TOP_TEXT_HEIGHT_MIN = 630
 TOP_TEXT_HEIGHT_MAX = 680
 
 PRINTER_NAME = "MITSUBISHI_CK60D70D707D"
+# While a strip prints, "Please wait" stays on screen until the print job
+# finishes: at least PRINT_WAIT_MIN seconds (so it can be read), and at most
+# PRINT_WAIT_MAX seconds (so a jammed printer can't hold up the booth).
+PRINT_WAIT_MIN = 5
+PRINT_WAIT_MAX = 90
 
 # Google Drive settings
 # CRED_FILE is the service account key (keep very secret, no versioning;
@@ -204,9 +210,10 @@ def button_pressed():
   booth_image = make_booth_image(images)
   final_image = printable_image(booth_image)
 
+  print_job = None
   if printer_check(PRINTER_NAME):
     logging.info("Printer check returned true. Print the images.")
-    print_booth_image(final_image)
+    print_job = print_booth_image(final_image)
 
 
   # If connected to internet, upload image to Google Drive and create QR code.
@@ -224,13 +231,11 @@ def button_pressed():
     logging.info("File uploaded to GDrive, so here's the QR code.")
     make_qr(fileUrl)
   else:
-    logging.info("No QR code (offline or upload failed), so just display message.")
-    # Show logo and instructions while images are created and printed
-    logo_label.grid(row=0, column=1, sticky="ew")
-    instructions_text.set("Please wait while the picture is printing.")
-    instructions_label.grid(row=1, column=1, sticky="ew")
+    logging.info("No QR code (offline or upload failed).")
 
-  # And back to the main screen
+  # Keep "Please wait" up until the strip has printed (if it's still printing
+  # after the QR code), then back to the main screen
+  wait_for_print(print_job)
   main_screen()
 
 
@@ -424,15 +429,63 @@ def make_qr(fileUrl):
 
 # - TODO: look into using pycups library
 def print_booth_image(printable_image):
-  """ Send the booth image to the printer """
+  """ Send the booth image to the printer. Return the print job's ID
+  (e.g. 'MITSUBISHI_CK60D70D707D-5495'), or None if it couldn't be sent. """
   logging.info("print_booth_image function begin")
   try:
     logging.info("Printing image file.")
-    output = subprocess.run(["lp", "-d", PRINTER_NAME, printable_image], capture_output=True)
-  except:
-    logging.warning("Image failed to print.")
-    print(output)
-  return True
+    output = subprocess.run(["lp", "-d", PRINTER_NAME, printable_image],
+                            capture_output=True, text=True)
+  except Exception:
+    logging.exception("Image failed to print.")
+    return None
+  if output.returncode != 0:
+    logging.warning("Image failed to print: %s", output.stderr.strip())
+    return None
+  # lp prints "request id is <job id> (1 file(s))"
+  match = re.search(r"request id is (\S+)", output.stdout)
+  job_id = match.group(1) if match else None
+  logging.info("Print job: %s", job_id)
+  return job_id
+
+
+def print_job_active(job_id):
+  """ True while the print job is still queued or printing. """
+  try:
+    output = subprocess.run(["lpstat", "-W", "not-completed", "-o", PRINTER_NAME],
+                            capture_output=True, text=True, timeout=10)
+  except Exception:
+    logging.exception("Couldn't check the print queue.")
+    return False
+  return any(line.split()[:1] == [job_id] for line in output.stdout.splitlines())
+
+
+def wait_for_print(job_id):
+  """ Show "Please wait" while the strip prints, then return. Does nothing
+  if there's no print job or it has already finished. """
+  logging.info("wait_for_print function begin. job = %s", job_id)
+
+  global logo_label
+  global instructions_text
+  global instructions_label
+
+  if not job_id or not print_job_active(job_id):
+    return
+
+  logo_label.grid(row=0, column=1, sticky="ew")
+  instructions_text.set("Please wait while the picture is printing.")
+  instructions_label.grid(row=1, column=1, sticky="ew")
+
+  start = time.time()
+  while True:
+    time.sleep(1)
+    waited = time.time() - start
+    if waited >= PRINT_WAIT_MAX:
+      logging.warning("Print job %s still not done after %d s; going back to the main screen.", job_id, waited)
+      return
+    if waited >= PRINT_WAIT_MIN and not print_job_active(job_id):
+      logging.info("Print job %s finished; waited %d s.", job_id, waited)
+      return
 
 
 def printer_check(printer_name):
