@@ -128,9 +128,7 @@ counts its own taps. So:
 - If the booth is closed with Escape during the photos, it turns the light off
   first.
 
-A possible improvement: sense the light's L1 pad (low = light on) through a
-second transistor or optocoupler into a free GPIO input, so the booth can
-check the light instead of counting taps.
+See [To do](#to-do) for a way to let the booth check the light itself.
 
 
 # Updating the Pi
@@ -153,6 +151,19 @@ Restart the booth afterwards. The Pi's git is old (2.20): use
   from `photo_session()` or anything it calls.
 - `strip.py` has no Pi-only imports, so the strip layout can be worked on
   anywhere with `preview_strip.py` (only Pillow is needed).
+
+
+# To do
+- [ ] **Sense the photo light's state.** Wire the light board's L1 pad (low =
+  light on) through a second transistor or an optocoupler into a free GPIO
+  input. Then the booth can check whether the light is on instead of
+  counting its own taps, and a light switched by hand can't make sessions
+  run backwards. Needs the wiring first; the code change is small.
+- [ ] **Button LED doesn't blink.** The Pi does drive GPIO17 (physical pin
+  11): tested on 2026-12-11, the pin switches on and off and the booth's
+  blink code runs. So the fault is most likely in the hardware: check the
+  wire to pin 11, the ground on pin 9, the LED's resistor and the LED itself
+  (pin 11 should read ~3.3V when on).
 
 
 # Changes on 2026-12-11
