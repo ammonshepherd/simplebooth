@@ -75,10 +75,12 @@ TOP_TEXT_HEIGHT_MIN = 630
 TOP_TEXT_HEIGHT_MAX = 680
 
 PRINTER_NAME = "MITSUBISHI_CK60D70D707D"
-# While a strip prints, "Please wait" stays on screen until the print job
-# finishes: at least PRINT_WAIT_MIN seconds (so it can be read), and at most
-# PRINT_WAIT_MAX seconds (so a jammed printer can't hold up the booth).
-PRINT_WAIT_MIN = 5
+# While a strip prints, "Please wait" stays on screen. The print job leaves
+# the queue as soon as the printer has the data, about 10 seconds before the
+# strip comes out, so the message stays up PRINT_FINISH_SECONDS longer than
+# that. PRINT_WAIT_MAX is the longest it waits in all (so a jammed printer
+# can't hold up the booth).
+PRINT_FINISH_SECONDS = 15
 PRINT_WAIT_MAX = 90
 
 # Google Drive settings
@@ -477,15 +479,14 @@ def wait_for_print(job_id):
   instructions_label.grid(row=1, column=1, sticky="ew")
 
   start = time.time()
-  while True:
+  while print_job_active(job_id):
+    if time.time() - start >= PRINT_WAIT_MAX:
+      logging.warning("Print job %s still not done after %d s; going back to the main screen.", job_id, PRINT_WAIT_MAX)
+      return
     time.sleep(1)
-    waited = time.time() - start
-    if waited >= PRINT_WAIT_MAX:
-      logging.warning("Print job %s still not done after %d s; going back to the main screen.", job_id, waited)
-      return
-    if waited >= PRINT_WAIT_MIN and not print_job_active(job_id):
-      logging.info("Print job %s finished; waited %d s.", job_id, waited)
-      return
+  logging.info("Print job %s sent to the printer after %d s; waiting %d s for the strip.",
+               job_id, time.time() - start, PRINT_FINISH_SECONDS)
+  time.sleep(PRINT_FINISH_SECONDS)
 
 
 def printer_check(printer_name):
