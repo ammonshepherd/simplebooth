@@ -1,5 +1,8 @@
 import re
+import sys
 import time
+import threading
+import faulthandler
 import mimetypes
 import subprocess
 import urllib.request
@@ -35,6 +38,25 @@ logging.basicConfig(
   datefmt="%Y-%m-%d %H:%M:%S",
   handlers=[RotatingFileHandler(LOG_DIR / 'photobooth.log', maxBytes=1_000_000, backupCount=5)],
 )
+
+# Crash logging: any error nothing else catches, in the main program or in a
+# background thread (the button's callbacks run in one), goes into the log as
+# well as to the screen/terminal. faulthandler prints where the booth was if
+# it crashes hard (e.g. Tk aborting); tools/launcher.sh saves that output in
+# logs/booth-output.log.
+faulthandler.enable()
+
+def log_uncaught(exc_type, exc_value, exc_tb):
+  logging.critical("Uncaught error", exc_info=(exc_type, exc_value, exc_tb))
+  sys.__excepthook__(exc_type, exc_value, exc_tb)
+
+def log_uncaught_in_thread(args):
+  logging.critical("Uncaught error in thread %s", args.thread.name if args.thread else "?",
+                   exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+  threading.__excepthook__(args)
+
+sys.excepthook = log_uncaught
+threading.excepthook = log_uncaught_in_thread
 
 
 ######################################################################
@@ -100,6 +122,8 @@ FOLDER_ID = '1FEH74jojf7WPOYk0ILqexKMs-ezGwGnE'
 #
 ######################################################################
 win = tk.Tk()
+# Errors in screen callbacks are caught by Tk itself, so log those too
+win.report_callback_exception = log_uncaught
 win.attributes('-fullscreen', True)
 screen_width = win.winfo_screenwidth()
 win.grid_columnconfigure((0, 2), weight=1)
